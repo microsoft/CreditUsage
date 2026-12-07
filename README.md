@@ -10,6 +10,8 @@
 
 All reports and guides can be found on the [Analytics Hub](https://microsoft.github.io/Analytics-Hub/).
 
+**Start here: [Connect your Viva Insights Consumption query](#direct-query-variant).** This is the recommended setup when your tenant has access: no recurring CSV handling, with source-query auto-refresh and Power BI scheduled refresh. Need the manual alternative or synthetic demo? Use [CSV Import](#csv-import-variant).
+
 <br>
 
 **Found this useful? ⭐ Star this repo to help others discover it!**
@@ -85,155 +87,108 @@ Which usage cohort does each user fall into? Who are the standout individuals �
 
 <br>
 
-<details>
+<details open>
 <summary><strong>Written Setup Guide</strong></summary>
 
 <br>
 
 ### Choose your setup path
 
-This report has two supported variants. Use **CSV Import** for Microsoft 365 admin center (MAC) export workflows, the fastest path from admin exports to a Power BI file. Use **Viva Direct Query** when you have Viva Insights Advanced Insights access and want the report to keep refreshing from the saved Consumption query.
+**Recommended: start with Viva Insights.** Create a saved custom Consumption query and connect the **Viva-connected** template (filename **Direct Query**) to its results. This avoids recurring manual exports. It requires Insights Analyst access to the relevant partition and consumption data; use the **CSV Import alternative** if that access is unavailable or you need the synthetic demo.
 
 | Variant | Use it when | Data source | Refresh model | Template |
 |---------|-------------|-------------|---------------|----------|
-| **CSV Import** | You want to start quickly, test with demo data, or work from MAC/monthly admin exports | Two CSV exports: Copilot credit consumption and Microsoft Entra org directory | Manual refresh after re-exporting files | `Cowork Chargeback - CSV.pbit` |
-| **Viva Direct Query** | You want live, scheduled refresh without file handling | Saved Viva Insights Advanced Insights Consumption query | Scheduled refresh in the Power BI Service | `Cowork Chargeback - Direct Query.pbit` |
-
-### CSV Import variant
-
-#### Step 1. Gather the two data exports
-
-This report is powered by **two CSV exports** that join on the user principal name. No database connection is required — the report reads both files through Power Query parameters.
-
-> **Where to get Export 1 (Copilot credit consumption):**
-> **Microsoft 365 Admin Center → Copilot → Cost management → Consumption tab → Export CSV.**
->
-> **Where to get Export 2 (Microsoft Entra org directory):**
-> **Microsoft Entra admin center → Identity → Users → All users → Download users** (CSV), or pull the same attributes from **Microsoft Graph** (`GET /users`). Entra supplies each user's department, job title, country, and manager — the org context the credit export does not contain.
-
-<details>
-<summary><strong>Detailed field requirements</strong></summary>
-
-<br>
-
-**Export 1 — Copilot credit consumption** (one row per user):
-
-| Field | Description |
-|-------|-------------|
-| `Display Name` | The user's display name |
-| `User Principal Name` | The user's work email — the join key |
-| `Monthly credit limit` | The user's monthly credit allocation |
-| `Monthly credits used` | Credits the user consumed this month |
-| `User ID` | The user's object identifier |
-| `Microsoft 365 Copilot license` | Whether the user holds a Copilot license |
-| `Last activity date` | Date of the user's most recent Copilot activity |
-| `Session Count` | Number of Copilot sessions in the period |
-| `% Used` | Monthly credits used as a percentage of the limit |
-
-> This is a single credit stream — usage is not broken out by surface. Each user's monthly credit limit comes from this export, so there is no manual budget input to set.
-
-**Export 2 — Microsoft Entra org directory** (one row per user):
-
-| Field | Description |
-|-------|-------------|
-| `userPrincipalName` | The user's work email — the join key |
-| `displayName` | The user's display name |
-| `department` | Drives department attribution, slicers, and RLS |
-| `jobTitle` | Job title |
-| `jobFamily` | Job-family grouping (org-specific — see note) |
-| `city` | City, for geographic slicing |
-| `country` | Country, for geographic slicing |
-| `costCenter` | Cost center, for chargeback rollup (org-specific — see note) |
-| `manager` | The user's manager (UPN or display name) |
-| `businessUnit` | Business unit, for rollup (org-specific — see note) |
-
-> `department`, `jobTitle`, `city`, `country`, and `manager` come straight from a standard Microsoft Entra **Download users** / Microsoft Graph (`GET /users`) export, so those columns work as-is. **Do not rename these columns.** Missing a column will cause blank visuals in Power BI with no error. Every user in the credit export should have a matching row in the Entra export, or those credits will not be attributed to a department.
->
-> **Note:** `jobFamily`, `costCenter`, and `businessUnit` are **not** standard Entra fields — an admin must add or map them (for example from an HR feed), or the cost-center and business-unit slicers stay blank.
-
-</details>
-
-#### CSV Import quick reference
-
-1. **Produce the credit consumption export**
-   - In the **Microsoft 365 Admin Center**, go to **Copilot → Cost management → Consumption** tab and click **Export CSV**.
-   - This gives you per-user Copilot credit consumption — a single credit stream with each user's monthly credit limit, monthly credits used, session count, % used, and last activity date.
-   - Save as CSV with the exact column names listed above.
-
-2. **Produce the Microsoft Entra org directory export**
-   - In the **Microsoft Entra admin center**, go to **Identity → Users → All users → Download users** (or pull the same attributes from **Microsoft Graph** `GET /users`).
-   - This maps each `userPrincipalName` to `department`, `jobTitle`, `city`, `country`, and `manager` — the org context the credit export lacks. (`jobFamily`, `costCenter`, and `businessUnit` are org-specific add-ons — see the field note above.)
-   - Save as CSV with the exact column names listed above.
-
-3. **Open the template in Power BI Desktop**
-   - Open the `Cowork Chargeback - CSV.pbit` template file.
-   - When prompted for parameters, set **`CreditCsvPath`** to the credit consumption CSV and **`EntraCsvPath`** to the Microsoft Entra directory CSV.
-   - **Prefer live, self-refreshing data?** Use the **[Direct Query variant](#direct-query-variant)** (`Cowork Chargeback - Direct Query.pbit`), which connects straight to Viva Insights and supports scheduled refresh for automation.
-
-4. **Refresh and verify**
-   - Click **Refresh**.
-   - Confirm the Consumption visuals populate (total credits used, top user by credits) and that all 6 report pages render.
-   - The per-user monthly credit limit comes from Export 1, so there is no manual budget input to set.
-
-#### Demo data quick reference
-
-Want to see all six pages before you collect tenant data?
-
-1. Open `Cowork Chargeback - CSV.pbit` in Power BI Desktop.
-2. Set `CreditCsvPath` to `demo data\cowork_billing_synthetic.csv`.
-3. Set `EntraCsvPath` to `demo data\entra_org.csv`.
-4. Click **Load**, then explore the Consumption, Chargeback (PayGo), Prepaid Allocation, Optimization, Forecast, and Glossary pages.
-
-### The report pages
-
-1. **Consumption** - org KPIs (total credits used, top user by credits) over a credits-by-group table and a credits-by-group chart.
-2. **Chargeback (PayGo)** - the per-department chargeback view: total credits used and the resulting chargeback ($), ranked in a chargeback-by-group chart. Chargeback bills the credits a group consumed, priced at the configured rate per credit.
-3. **Prepaid Allocation** - set your three inputs (rate per credit, prepaid rate, prepaid credits procured), then choose a **prepaid credits allocation model** - **Prorated based on credits used**, **Prorated based on employee count**, or **Limited to budgeted allowances** - to split the pool across departments, where each department pays for what the pool covers plus any overage (billed PAYGO). Pool-coverage KPIs (total usage, prepaid pool, usage covered by prepaid pool %, not covered by prepaid credits, total cost, estimated overage) sit above a covered-vs-gap chart and a per-department table (users, credits used, covered by prepaid, overage PAYGO, total charge).
-4. **Optimization** - a users-by-usage-intensity chart, a top-credit-consumers-by-user table, and a top-consumers-by-group breakdown to see where consumption concentrates.
-5. **Forecast (Credits)** - projected monthly credits over a configurable horizon (usage growth, user growth, time period, monthly prepaid), with current-vs-projected credits and utilization-vs-capacity.
-6. **Glossary** - definitions plus data and honesty notes.
-
----
+| **1. Viva-connected (recommended; file named Direct Query)** | You have Viva query access and want scheduled refresh without file handling | Saved Viva Insights Advanced Insights Consumption query | Import mode, with query auto-refresh and Power BI scheduled refresh | `Cowork Chargeback - Direct Query.pbit` |
+| **2. CSV Import alternative** | You need a manual MAC export workflow or want to test the synthetic demo | Two CSV exports: Copilot credit consumption and Microsoft Entra org directory | Manual refresh after re-exporting files | `Cowork Chargeback - CSV.pbit` |
 
 <a id="direct-query-variant"></a>
 
-<details>
-<summary><strong>⚡ Direct Query variant — live from Viva Insights (self-refreshing)</strong></summary>
+<details open>
+<summary><strong>1. Recommended: Viva-connected setup (Direct Query filename)</strong></summary>
 
 <br>
 
-Alongside the CSV template, the repo ships a **Direct Query variant**, `Cowork Chargeback - Direct Query.pbit`, that connects **live to Viva Insights** instead of reading CSV exports. There are no files to export, overwrite, or re-point: once published to the Power BI Service it supports **scheduled refresh**, so the report keeps itself current with no manual step. This is the path to use when you want **automation**.
+Use this walkthrough from the beginning, even if you have not created a Viva query before. You will create one saved **Consumption query**, copy two identifiers, open the template, and configure both refresh schedules. No CSV or separate Entra export is needed on this path.
 
-**What it connects to**
+> **The filename is not the Power BI connection mode.** The file is called `Cowork Chargeback - Direct Query.pbit`, but its tables use **Import** mode through the Viva Insights connector. It reads the latest completed query results when refreshed; it is not a real-time feed. Microsoft no longer supports the connector's **DirectQuery** mode. If a connector dialog asks for a mode, choose **Import**, **Pivoted**, and **Row-level data**. Do not switch the model to DirectQuery. [Microsoft connector guidance](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/power-bi-connector).
 
-It reads a saved custom **Consumption** query from the **Viva Insights Advanced Insights** portal through the official Viva Insights connector. Spending policy, policy limits, and org attributes travel on the rows when the analyst ticks **Select spending policy and employee attributes** when building the query, so a separate Entra export is not required on this path.
+#### 1. Check access before opening Power BI
 
-**Before you start**
+- Sign in to the [Viva Insights analyst portal](https://analysis.insights.cloud.microsoft/) with the work account that will create the query. It needs the **Insights Analyst** role and access to the intended partition and consumption data. Microsoft 365 Reports Reader access alone is not the Viva analyst role.
+- If **Create analysis** or **Consumption query** is unavailable, ask your Viva Insights administrator to check role, partition access, licensing and feature availability. Do not substitute a Person query.
+- Use a current **Power BI Desktop** release. To publish, you also need permission to the target workspace and the appropriate Power BI license. Keep the report limited to authorized viewers.
 
-- **Viva Insights Advanced Insights** access (an analyst builds and saves the query).
-- A saved custom **Consumption** query in the Advanced Insights portal. Note its **Partition** and **Query** identifiers (both shown in the portal).
-- **Power BI Desktop** (May 2024 or later).
+#### 2. Create the custom Consumption query
 
-**Stand it up**
+1. In the analyst portal's left navigation, click **Create analysis**.
+2. Click **Create custom query**, then **Consumption query**. This is not a standard **Person query** and not the Consumption Dashboard's export/download button.
+3. Under **Query setup**, enter a recognizable name, for example `Cowork_Chargeback_Daily`.
+4. Set **Time period** to the period you need to analyze. For a first check, choose a recent period with known consumption; for ongoing reporting use a rolling period that covers your required history. A fixed custom date range does not move forward just because refresh is enabled.
+5. Turn **Auto-Refresh** **On** so new completed source data can update the saved results.
+6. Under the **Description** box, click **More Settings**. Set **Group by** to **Day** for this walkthrough. The default is Week, so change it explicitly. Daily data avoids spreading a weekly total across dates when checking billing boundaries.
+7. Leave all four pre-selected metrics in the query: **Total Copilot Credits used**, **Session count**, **User limit**, and **Spending policy limit**. Do not remove or rename them.
+8. Under **Conditions**, leave the population unfiltered for the first reconciliation, within your authorized partition. If you only need one service, click **Add condition** and select the available service field, such as **ServiceName**, then the exact Cowork value offered by your tenant. Do not add a license or active-user filter unless that exclusion is intentional. Record any filters so you compare like for like later.
+9. Click **Select attributes**. Choose **Organization** and the department/cost-center attributes your chargeback needs, where available. Useful additional attributes are **Function/JobFunction**, **Country/Region**, **City**, **Manager**, and **BusinessUnit**. Click **Add to query**. Only attributes supplied to Viva can be selected; the report cannot invent missing HR data.
+10. If your portal shows **Select spending policy and employee attributes**, include those options too. Spending-policy fields belong to the activity results; selected HR attributes can arrive in a separate people table joined by `PeopleHistoricalId`. In the documented custom-query output, `PeopleHistoricalId` and `IsCopilotLicensed` are included automatically.
+11. Click **Run** in the upper-right corner.
 
-1. Open **`Cowork Chargeback - Direct Query.pbit`** in Power BI Desktop.
-2. When prompted, fill the two required parameters:
-   - **`VivaPartitionId`** — the **Partition:** GUID shown in the Advanced Insights portal.
-   - **`VivaQueryId`** — the identifier of your saved **Consumption** query.
-3. When prompted, **sign in to the Viva Insights connector** with your organizational account.
-4. Click **Load**, then **Refresh**. Every page populates from live tenant data.
-5. **Publish** to a Power BI workspace and set a **scheduled refresh** (dataset settings) for fully automated updates.
+The [Microsoft custom consumption-query walkthrough](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/ai-cost-query) shows these controls. Labels can vary by rollout; do not use dashboard-export table identifiers in place of a custom query.
 
-> **Heads-up:** re-saving the query in the Advanced Insights portal issues a **new Query identifier**. If you re-save, update the `VivaQueryId` parameter so the refresh keeps resolving.
+#### 3. Wait for results and copy the two identifiers
 
-**Add your own slice or rollup**
+1. Click **Analysis results** in the portal's left navigation.
+2. Find the query by the name you entered. Wait for **Success** (or **Completed**, depending on the portal). Do not connect while it is Running, Stopped or Failed.
+3. On that same query row, click **Link** / **Copy link** for the Power BI connection.
+4. Copy the **Partition identifier** and **Query identifier** from the connection details. If shown as a link, its partition and query identifiers are separated by a slash. Copy each identifier separately, not the whole URL.
+5. Keep both values with the query name. Do not use the Power BI workspace ID, tenant ID, friendly query name, or IDs from the Consumption Dashboard download.
 
-Both variants can carry custom people attributes into the model.
+#### 4. Open the connected report and load data
 
-- **CSV Import:** add the custom column to the Microsoft Entra org directory CSV, keyed by `userPrincipalName`.
-- **Viva Direct Query:** include the custom employee attribute in the Viva Insights Consumption query.
+1. From this repository's file list, select **`Cowork Chargeback - Direct Query.pbit`**, then **Download raw file**. Download the file itself, not the GitHub HTML page. Do not choose `Cowork Chargeback - CSV.pbit` for this path.
+2. Open the downloaded `.pbit` in **Power BI Desktop**. This template already contains the queries and report pages; do not create a blank report or rebuild it with **Get data**.
+3. In the parameter prompt, paste the values as follows:
 
-After refresh, the column appears on the `Org` table. To expose it in the report's **Slice By** selector, select the **Slice By** table and add one line before the closing `}` in the formula bar:
+| Template parameter | Paste this value |
+|---|---|
+| `VivaPartitionId` | Partition identifier from your successful custom Consumption query |
+| `VivaQueryId` | Query identifier from that same query |
+
+4. Click **Load**. At the Viva Insights credentials prompt, choose **Organizational account**, click **Sign in**, use the work account with access to that query, then click **Connect**. If a connector-options dialog appears, use **Import**, **Pivoted**, **Row-level data**, and leave **Query Name** blank. The template supplies its own activity and people-table requests; do not paste a dashboard export's table name.
+5. Wait for loading to finish, then click **Home > Refresh**. Resolve any errors rather than assuming a sign-in or a completed load proves the report is correct.
+6. Save the report as a `.pbix`. To correct IDs later, use **Home > Transform data > Edit parameters**, change `VivaPartitionId` / `VivaQueryId`, then apply and refresh.
+
+#### 5. Check the report before sharing
+
+1. Open **Consumption**, clear unintended slicer selections, and check that credits, sessions and users are populated for the expected service and dates. Use the **Cowork / Work IQ** service slicer to select the service you intend to review.
+2. Compare the same population, services and period with the completed source-query results. The template's internal `BillingPeriodWeeks` default is **4 trailing weeks**, not automatically a calendar month; do not compare that window to a different source period.
+3. Check department, organization and cost-center breakdowns. Blank groups can mean attributes were not selected, were not supplied to Viva, or the people-table lookup did not resolve. Successful credit loading alone does not prove HR enrichment worked.
+4. Check the configured credit-rate and prepaid assumptions before treating a chargeback as invoice-equivalent. Report cost allocations are not proof of an actual bill.
+
+#### 6. Publish and enable both refreshes
+
+1. In Power BI Desktop, click **Home > Publish** and choose the authorized workspace.
+2. Open that workspace in [Power BI Service](https://app.powerbi.com/). Find the published **semantic model** (formerly dataset), click **... > Settings**, and configure its **Data source credentials** or **Gateway and cloud connections**, as offered. Sign in to the Viva Insights source with an authorized organizational account.
+3. On the semantic model, configure **Scheduled refresh** / **Refresh**, turn the schedule on, select the time zone and refresh times, and save. Schedule it after the Viva source query has completed, not while its results are still being prepared.
+4. In Viva **Analysis results**, confirm **Auto-Refresh** is still **On** for the source query. Only its owner can change that toggle. Power BI refresh does not run the Viva query for you.
+5. In the workspace, run **Refresh now** on the semantic model. Open **Refresh history**, wait for **Completed**, then reopen the report and confirm the expected dates and values. Recheck after the next source cycle to verify new data arrives.
+
+> **Both refreshes are required.** Viva refresh updates the saved query results; Power BI refresh imports those results. Neither makes this a real-time report. If you clone, replace, edit or re-save the source query, copy its current connection details again and update the template parameters if the identifiers changed. Preserve existing results before editing; **Clone query** is safer when you need to keep them.
+
+#### If something is missing
+
+| What you see | What to check next |
+|---|---|
+| No Consumption query option | Insights Analyst role, correct partition, licensing and feature availability with the Viva administrator |
+| No data or a connector error | Query reached Success; both IDs came from the same custom query; source account can access it; filters and dates actually contain usage |
+| Credits load but org groups are blank | Selected HR attributes have values in the query's people output; inspect `VivaPeopleTable` in Power Query. Do not fix this by granting broader tenant access or changing privacy settings |
+| Report stays on old dates | Viva query Auto-Refresh and Power BI scheduled refresh are both enabled; check both completion times and Power BI Refresh history |
+| Connector offers DirectQuery | Choose Import. DirectQuery mode is no longer supported for this connector |
+
+References: [Create a custom consumption query](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/ai-cost-query), [find results and connection IDs](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/query-results), and [connector modes and refresh](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/power-bi-connector).
+
+**Add your own slice or rollup (optional)**
+
+For CSV Import, add the custom column to the Entra directory CSV, keyed by `userPrincipalName`. For the Viva-connected template, select the employee attribute in the Consumption query. After refresh, confirm the column appears on `Org` before exposing it in **Slice By**. Select the **Slice By** table and add a line before the closing `}` in its formula bar:
 
 ```DAX
 ("Custom Division", NAMEOF('Org'[CustomDivision]), 11)
@@ -242,6 +197,87 @@ After refresh, the column appears on the `Org` table. To expose it in the report
 Use the display label, the real `Org` column, and the next sort number.
 
 </details>
+
+<a id="csv-import-variant"></a>
+
+<details>
+<summary><strong>2. Alternative: CSV Import and synthetic demo</strong></summary>
+
+### CSV Import variant
+
+Use this route for manual Microsoft 365 admin center exports or the synthetic demo. It is not required for the recommended Viva-connected setup above.
+
+#### Step 1. Gather the two data exports
+
+This variant reads **two CSV exports** joined on user principal name through Power Query parameters.
+
+> **Export 1:** Microsoft 365 admin center > Copilot > Cost management > Consumption > Export CSV.
+>
+> **Export 2:** Microsoft Entra admin center > Identity > Users > All users > Download users, with any additional directory attributes obtained through an authorized Graph export as needed.
+
+<details>
+<summary><strong>Detailed field requirements</strong></summary>
+
+**Export 1: Copilot credit consumption** (one row per user):
+
+| Field | Description |
+|-------|-------------|
+| `Display Name` | The user's display name |
+| `User Principal Name` | The user's work email and join key |
+| `Monthly credit limit` | The user's reported monthly credit limit, not a reserved credit balance |
+| `Monthly credits used` | Credits the user consumed this month |
+| `User ID` | The user's object identifier |
+| `Microsoft 365 Copilot license` | Whether the user holds a Copilot license |
+| `Last activity date` | Date of the user's most recent Copilot activity |
+| `Session Count` | Number of Copilot sessions in the period |
+| `% Used` | Monthly credits used as a percentage of the limit |
+
+This export is a single credit stream, not a service-level breakdown. The reported limit comes from the source; check the rate and prepaid assumptions separately.
+
+**Export 2: Microsoft Entra org directory** (one row per user):
+
+| Field | Description |
+|-------|-------------|
+| `userPrincipalName` | The user's work email and join key |
+| `displayName` | The user's display name |
+| `department` | Department attribution, slicers and RLS |
+| `jobTitle` | Job title |
+| `jobFamily` | Org-specific job-family grouping |
+| `city` | City |
+| `country` | Country |
+| `costCenter` | Org-specific cost center |
+| `manager` | Manager UPN or display name, if supplied |
+| `businessUnit` | Org-specific business unit |
+
+Keep the expected headers. Every credit user needs a matching directory key for department attribution. A directory field absent from the source cannot be inferred by the report. The standard bulk download does not guarantee every attribute above, particularly manager; use an authorized directory export or approved HR mapping for missing fields. `jobFamily`, `costCenter`, and `businessUnit` require org-specific mapping.
+
+</details>
+
+#### CSV Import quick reference
+
+1. Produce the credit-consumption CSV and directory CSV with the fields above. Do not substitute the Viva custom-query activity file for the MAC monthly export expected by this template.
+2. Open `Cowork Chargeback - CSV.pbit` in Power BI Desktop.
+3. Set `CreditCsvPath` to the credit CSV and `EntraCsvPath` to the directory CSV, then click **Load**.
+4. Click **Refresh**. Check credits, users and department attribution against the same source period, and review all six report pages.
+5. To update it later, obtain fresh exports, retain or update the two file paths, and refresh. This is the manual alternative; for scheduled imports without recurring file handling, use [Viva-connected setup](#direct-query-variant).
+
+#### Demo data quick reference
+
+1. Open `Cowork Chargeback - CSV.pbit` in Power BI Desktop.
+2. Set `CreditCsvPath` to `demo data\cowork_billing_synthetic.csv`.
+3. Set `EntraCsvPath` to `demo data\entra_org.csv`.
+4. Click **Load**, then explore the Consumption, Chargeback (PayGo), Prepaid Allocation, Optimization, Forecast, and Glossary pages. Synthetic data is not customer validation.
+
+</details>
+
+### The report pages
+
+1. **Consumption** - credit usage, users, sessions and group breakdowns.
+2. **Chargeback (PayGo)** - consumption allocated to departments at the configured credit rate.
+3. **Prepaid Allocation** - configured prepaid-pool and rate assumptions, selectable allocation methods, covered usage and estimated PAYGO exposure.
+4. **Optimization** - usage intensity, top consumers and group concentration.
+5. **Forecast (Credits)** - scenario projections using selected growth and prepaid assumptions.
+6. **Glossary** - definitions, assumptions and data limitations.
 
 ---
 
@@ -267,8 +303,8 @@ Use the display label, the real `Org` column, and the next sort number.
 | Utilization or over-limit looks wrong | `Monthly credit limit` missing from the credit export | Re-export Export 1 with the monthly credit limit column |
 | Load error | CSV open in Excel | Close the file and retry |
 | Wrong file loaded | Parameter points to the wrong path | Re-check `CreditCsvPath` and `EntraCsvPath` |
-| Direct Query refresh fails | Viva query was re-saved and received a new query identifier | Update `VivaQueryId` with the current **Query** identifier |
-| Direct Query returns blank org attributes | Employee attributes were not selected in the Viva Consumption query | Re-run the query with spending policy and employee attributes selected |
+| Viva-connected refresh fails | Query not complete, wrong IDs, expired credentials or changed source query | Follow the [connected setup walkthrough](#direct-query-variant); copy current IDs and check source access |
+| Viva-connected report returns blank org attributes | HR attributes absent, empty or people-table lookup unresolved | Check selected attributes and `VivaPeopleTable`; credit loading alone does not validate enrichment |
 
 </details>
 
@@ -280,7 +316,7 @@ Use the display label, the real `Org` column, and the next sort number.
 - Save your PBIX file after setup.
 - Publish to a Power BI workspace: **File → Publish → Publish to Power BI**.
 - For CSV Import, refreshes are manual: re-export the files, keep or update the same parameter paths, then refresh.
-- For Viva Direct Query, configure scheduled refresh on the semantic model after publishing.
+- For the Viva-connected template, enable source-query Auto-Refresh in Viva **and** scheduled refresh on the Power BI semantic model. The filename says Direct Query; the connection mode is Import.
 
 </details>
 
@@ -475,13 +511,41 @@ All notable changes to the Cowork Credit Chargeback template and report.
 
 ## 📧 Email Your Admin
 
-> 📧 **Before you begin, you need two data exports: a Copilot credit consumption export (Microsoft 365 Admin Center → Copilot → Cost management) and a Microsoft Entra org directory export (Entra admin center → Users → Download users).**
-> This pre-written email covers both required exports, the exact fields, the roles and permissions needed to produce them, software requirements, and the connection option — everything your admin needs in one click.
+**Recommended Viva setup: send this request to your Viva Insights administrator or analyst.** This path does not require the two MAC/Entra CSV exports.
+
+```text
+Please help me set up the Cowork Chargeback report from Viva Insights.
+
+I need an Insights Analyst with access to the intended partition and consumption
+data to create a custom Consumption query in analysis.insights.cloud.microsoft.
+Please use the required period, Day grouping and Auto-Refresh, retain all four
+consumption metrics, and select the Organization/department/cost-center attributes
+that are available and approved for our analysis. Record any service or population
+filters. Do not broaden identifiable-export or privacy access without approval.
+
+After Run reaches Success in Analysis results, please provide the Partition
+identifier and Query identifier from Link / Copy link and confirm the refresh
+owner/cadence. No raw user-level CSV or identifiers need to be sent by email.
+
+I will use those IDs in Cowork Chargeback - Direct Query.pbit, authenticate with
+an authorized account, check source/report totals and configure Power BI refresh.
+The filename says Direct Query, but the connector uses Import mode. Both source
+query Auto-Refresh and Power BI semantic-model scheduled refresh are needed.
+
+Setup: https://github.com/microsoft/CreditUsage#direct-query-variant
+```
+
+<details>
+<summary><strong>CSV alternative only: request the two manual exports</strong></summary>
+
+The older email shortcut below is for the CSV alternative, not a prerequisite for Viva setup. Use your organization's approved secure transfer location for exports rather than replying with personal data attached.
 
 > **[📨 Email Prerequisites to Your IT Admin](mailto:?subject=Action%20Required%3A%20Data%20Export%20Needed%20for%20Credit%20Usage%20%26%20Chargebacks%20Report%20%28Power%20BI%29&body=To%3A%20IT%20Admin%20/%20Microsoft%20365%20Copilot%20Administrator%20/%20Data%20Owner%0ARe%3A%20Credit%20Usage%20%26%20Chargebacks%20%28CreditUsage%29%20-%20Power%20BI%20Report%20Setup%0A%0A%0AWHAT%20THIS%20REPORT%20DOES%0A%0AThe%20Credit%20Usage%20%26%20Chargebacks%20report%20is%20a%20Power%20BI%20report%20that%20monitors%20Copilot%0Acredit%20consumption%20across%20the%20organization.%20It%20attributes%20credits%20to%20departments%0Aand%20cost%20centers%2C%20tracks%20each%20team%27s%20usage%20against%20its%20monthly%20credit%20limit%2C%20and%0Asurfaces%20over-limit%20teams%20and%20standout%20individuals%20so%20owners%20can%0Areallocate%20credits%20and%20focus%20recognition.%20To%20build%20it%2C%20I%20need%20two%20data%20exports%20described%20below.%0A%0A%0ADATA%20SOURCES%20REQUIRED%0A%0A1.%20Copilot%20credit%20consumption%20export%20%28per-user%20credit%20breakdown%29%0A2.%20Microsoft%20Entra%20org%20directory%20export%20%28maps%20each%20user%20to%20department%2C%20job%20title%2C%20country%2C%20and%20manager%29%0A%0AFormat%3A%20CSV%20%28one%20row%20per%20user%29.%20The%20report%20connects%20to%20both%20files%20via%20two%20Power%0AQuery%20parameters%20-%20no%20database%20connection%20required.%0A%0A%0AREQUIRED%20FIELDS%20-%20DO%20NOT%20REMOVE%20OR%20RENAME%0A%0AExport%201%20-%20Copilot%20credit%20consumption%20%28one%20row%20per%20user%29%3A%0A-%20User%20Principal%20Name%0A-%20Monthly%20credit%20limit%0A-%20Monthly%20credits%20used%0A-%20Microsoft%20365%20Copilot%20license%0A-%20Last%20activity%20date%0A-%20Session%20Count%0A%0AExport%202%20-%20Microsoft%20Entra%20org%20directory%20%28one%20row%20per%20user%29%3A%0A-%20userPrincipalName%0A-%20displayName%0A-%20department%0A-%20jobTitle%0A-%20city%0A-%20country%0A-%20manager%0A%0A%28jobFamily%2C%20costCenter%2C%20and%20businessUnit%20are%20org-specific%20add-ons%20-%20not%20standard%20Entra%20fields%29%0A%0AThe%20two%20files%20join%20on%20the%20user%20principal%20name.%20Every%20user%20in%20the%20credit%20export%0Ashould%20have%20a%20matching%20row%20in%20the%20directory%20export%2C%20or%20those%20credits%20will%20not%20be%0Aattributed%20to%20a%20department.%0A%0A%0AINSIGHTS%20THIS%20REPORT%20PROVIDES%0A%0A-%20Executive%20overview%3A%20total%20credits%20used%2C%20credit%20limit%2C%20utilization%20%25%2C%20and%20chargeback%20%24%0A-%20Utilization%20detail%3A%20monthly%20credits%20used%20vs%20limit%2C%20sessions%2C%20and%20%25%20used%20per%20user%0A-%20Over-limit%20status%3A%20which%20departments%20are%20near%20or%20over%20their%20monthly%20credit%20limit%0A-%20Usage%20cohorts%20and%20standout%20individuals%3A%20how%20each%20user%20ranks%20by%20monthly%20credits%20used%2C%0A%20%20and%20who%20stands%20out%20vs%20their%20department%20average%0A-%20Department%20attribution%3A%20credits%20rolled%20up%20by%20department%20and%20cost%20center%20for%0A%20%20chargeback%0A%0A%0AROLES%20%26%20PERMISSIONS%20REQUIRED%0A%0A-%20Produce%20the%20Copilot%20credit%20consumption%20export%3A%20Microsoft%20365%20Copilot%20/%20billing%0A%20%20administrator%0A-%20Produce%20the%20Microsoft%20Entra%20org%20directory%20export%3A%20identity%20/%20directory%20owner%0A-%20Open%20and%20configure%20the%20template%3A%20Power%20BI%20Desktop%20user%0A%0A%0ASOFTWARE%20REQUIREMENTS%0A%0A-%20Power%20BI%20Desktop%20-%20required%20to%20open%20the%20.pbit%20template%20file%0A-%20Access%20to%20the%20Copilot%20consumption%20data%20and%20the%20Microsoft%20Entra%20directory%0A%0A%0ACONNECTION%20OPTION%0A%0ACSV%20Import%20%28.pbit%29%3A%20place%20the%20two%20exports%20on%20disk%2C%20open%20the%20template%2C%20and%20set%20the%0ACreditCsvPath%20and%20EntraCsvPath%20parameters%20to%20the%20two%20file%20paths.%20Refresh%20to%20load.%0A%0A%0APlease%20reply%20with%20the%20two%20CSV%20exports%20%28or%20the%20file%20paths%29%20and%20I%20will%20complete%20the%0Asetup.)**
 
 ---
 
 **Found this useful? ⭐ Star this repo to help others discover it!**
+
+</details>
 
 That's it! 🚀
