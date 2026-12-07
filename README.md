@@ -203,7 +203,7 @@ Use the display label, the real `Org` column, and the next sort number.
 <details>
 <summary><strong>2. Alternative: CSV Import and synthetic demo</strong></summary>
 
-### CSV Import variant
+### Manual CSV workflow
 
 Use this route for manual Microsoft 365 admin center exports or the synthetic demo. It is not required for the recommended Viva-connected setup above.
 
