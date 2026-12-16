@@ -37,6 +37,8 @@ All reports and guides can be found on the [Analytics Hub](https://microsoft.git
 
 </details>
 
+The existing preview and video illustrate the earlier report layout. The Viva-connected template now has the redesigned eight-page layout described in the setup guide; the CSV template and synthetic demo are unchanged.
+
 ---
 
 <a id="video-walkthrough"></a>
@@ -152,10 +154,15 @@ The [Microsoft custom consumption-query walkthrough](https://learn.microsoft.com
 |---|---|
 | `VivaPartitionId` | Partition identifier from your successful custom Consumption query |
 | `VivaQueryId` | Query identifier from that same query |
+| `PolicyMappingJson` (optional) | Leave blank for no billing mapping; see [Policy billing attribution](#policy-billing-attribution) before supplying an explicit JSON mapping |
 
 4. Click **Load**. At the Viva Insights credentials prompt, choose **Organizational account**, click **Sign in**, use the work account with access to that query, then click **Connect**. If a connector-options dialog appears, use **Import**, **Pivoted**, **Row-level data**, and leave **Query Name** blank. The template supplies its own activity and people-table requests; do not paste a dashboard export's table name.
 5. Wait for loading to finish, then click **Home > Refresh**. Resolve any errors rather than assuming a sign-in or a completed load proves the report is correct.
 6. Save the report as a `.pbix`. To correct IDs later, use **Home > Transform data > Edit parameters**, change `VivaPartitionId` / `VivaQueryId`, then apply and refresh.
+
+Both connection identifiers are blank in the distributed template. Leaving them blank opens an empty report without fetching Viva data; it is not a populated demo.
+
+**Required source contract.** The completed custom query must return explicit, nonblank `PersonId` and `MetricDate` values plus these metric headers: `CreditsUsed` (display name **Total Copilot Credits used**), `SessionCount` (**Session count**), `SpendingPolicyLimit` (**Spending policy limit**) and `UserLimit` (**User limit**). Case, spaces, underscores and hyphens are normalized. Missing critical headers, blank person/date values, invalid metrics and conflicting aliases fail explicitly instead of silently importing blanks. UPN or Entra ID is not substituted for `PersonId`. Null source limit values are supported; a missing limit header is not. HR attributes and `IsCopilotLicensed` are optional and are not invented when absent. Missing policy/service IDs load under **Not assigned**, but meaningful policy/service analysis requires those attributes in the source query.
 
 #### 5. Check the report before sharing
 
@@ -163,6 +170,23 @@ The [Microsoft custom consumption-query walkthrough](https://learn.microsoft.com
 2. Compare the same population, services and period with the completed source-query results. The template's internal `BillingPeriodWeeks` default is **4 trailing weeks**, not automatically a calendar month; do not compare that window to a different source period.
 3. Check department, organization and cost-center breakdowns. Blank groups can mean attributes were not selected, were not supplied to Viva, or the people-table lookup did not resolve. Successful credit loading alone does not prove HR enrichment worked.
 4. Check the configured credit-rate and prepaid assumptions before treating a chargeback as invoice-equivalent. Report cost allocations are not proof of an actual bill.
+
+The connected template includes **Consumption**, **PayGo Model**, **Prepaid + Paygo Modeling**, **Prepaid**, **Optimization**, **Forecast (Credits)**, **Glossary** and **Policy Chargeback**. Existing allocation choices and saved forecast/rate settings are retained. The forecast's saved usage/user growth settings are 5% per month, with a 12-month horizon and 1,000,000 monthly prepaid credits; review every assumption for your scenario.
+
+<a id="policy-billing-attribution"></a>
+
+#### Policy billing attribution
+
+**Policy Chargeback** retains decimal credits at person / date / service / spending-policy / historical-people-key / observed-limit grain. It does not assign all of a person's usage to their first policy. Identical-grain source rows are summed, so the query must not mix overlapping summary and detail rows.
+
+- **Billing department and cost centre are explicit policy assignments, not HR attributes.** With no mapping, **Not assigned** is expected. Policy names fall back to their IDs; a name alone does not establish a billing owner.
+- To map policies, open **Transform data > Edit parameters** and enter a JSON array in `PolicyMappingJson`, for example `[{"SpendingPolicyId":"policy-id-from-your-query","Department":"Research","CostCentre":"CC-100"}]`. Replace the illustrative ID with the actual policy ID. The default is empty; blank, `null` and `[]` mean no mapping. No mapping file or additional API is required.
+- Allowed JSON fields are `SpendingPolicyId` (required), `Name`, `Department`, `CostCentre`, `BillingOwner` and `ChargeCode`. Values must be text or null. Unknown fields, malformed JSON, blank/zero IDs and duplicate normalized policy IDs fail refresh. IDs are trimmed and lowercased. The mapping is a **current assignment applied to all selected periods**, not an effective-dated billing history. Keep real mappings out of public source control.
+- Historical HR attributes match only by `PeopleHistoricalId`; they do not silently fall back to current HR. The existing `Org` person key contains the source `PersonId` despite its internal `UserPrincipalName` column name. Current/source-resolved HR remains the allocation spine, not a complete effective-dated HR history.
+- Usage, headcount and hybrid allocation choices are preserved. Prepaid allocation is calculated once at the selected **current HR department** scope, then attributed to policy/user leaves. Billing/policy filters do not reapply the pool. Period and service filters define a new allocation scenario; the policy page uses the selected source dates, not an implicit `BillingPeriodWeeks` cutoff. Hybrid totals sum department caps; idle-person headcount allocations go to **Not assigned**.
+- People are distinct and **not additive across policies**. Shared policy caps and per-user limits are observed limits, not additive invoice amounts, prepaid balances or reserved entitlements. Cost outputs are allocation estimates, not invoices.
+
+**Security and qualification:** no RLS roles are configured in this template. The empty `SecurityFilter` helper is not access control; configure and validate any required security before sharing. The redesigned connected template was exported and reopened in Power BI Desktop with empty connection prompts. Local synthetic tests exercised the connected transformations, source contract, allocation reconciliation and all eight pages. Live-tenant refresh, customer data, production-scale performance and Power BI Service refresh/security have **not** been qualified by those tests. Raw upstream connector errors still propagate; this update does not fix or diagnose an upstream HTTP 500.
 
 #### 6. Publish and enable both refreshes
 
@@ -183,8 +207,12 @@ The [Microsoft custom consumption-query walkthrough](https://learn.microsoft.com
 | Credits load but org groups are blank | Selected HR attributes have values in the query's people output; inspect `VivaPeopleTable` in Power Query. Do not fix this by granting broader tenant access or changing privacy settings |
 | Report stays on old dates | Viva query Auto-Refresh and Power BI scheduled refresh are both enabled; check both completion times and Power BI Refresh history |
 | Connector offers DirectQuery | Choose Import. DirectQuery mode is no longer supported for this connector |
+| `VivaConsumptionSchema`, `VivaConsumptionValue` or identity/alias conflict | Use the completed custom Consumption query and required headers above; correct the source contract or conflicting identities rather than padding missing metrics or substituting UPN |
+| Policy billing groups show Not assigned | Supply the optional explicit billing mapping if needed; HR departments are deliberately not used as billing substitutes |
 
 References: [Create a custom consumption query](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/ai-cost-query), [find results and connection IDs](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/query-results), and [connector modes and refresh](https://learn.microsoft.com/en-us/viva/insights/advanced/analyst/power-bi-connector).
+
+**Connected-template update (December 2026):** redesigned eight-page report and policy-grain billing attribution, with shared full/lite source validation and optional missing-license compatibility. Only `Cowork Chargeback - Direct Query.pbit` and its setup guidance are updated; CSV/demo files, earlier previews and the reading-guide assets are unchanged.
 
 **Add your own slice or rollup (optional)**
 
